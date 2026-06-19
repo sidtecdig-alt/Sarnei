@@ -1,0 +1,6 @@
+{
+  "name": "EDF IMPER",
+  "description": "Gerenciamento e controle completo de obras, materiais e testes de estanqueidade.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

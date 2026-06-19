@@ -1,0 +1,43 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    
+    <!-- Helmet Inner/Suspension Shadow -->
+    <path
+        android:fillColor="#33000000"
+        android:pathData="M32,58 C32,58 32,68 54,68 C76,68 76,58 76,58 Z" />
+        
+    <!-- Main Safety Helmet Dome -->
+    <path
+        android:fillColor="#FFD54F"
+        android:pathData="M24,58 C24,32 38,22 54,22 C70,22 84,32 84,58 Z" />
+        
+    <!-- Helmet Central Safety Ridge / Crest (Amber highlights) -->
+    <path
+        android:fillColor="#FFB300"
+        android:pathData="M48,22 C48,15 56,15 56,22 L56,58 L48,58 Z" />
+        
+    <!-- Visor/Brim (Yellow-Amber accent) -->
+    <path
+        android:fillColor="#FFCA28"
+        android:pathData="M16,58 C16,55 18,54 22,54 L86,54 C90,54 92,55 92,58 C92,61 90,62 86,62 L22,62 C18,62 16,61 16,58 Z" />
+        
+    <!-- Elegant White Shine reflection highlight -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:strokeAlpha="0.4"
+        android:strokeLineCap="round"
+        android:pathData="M32,48 C34,40 42,32 42,32" />
+
+    <!-- Helmet Front Shield Badge representing waterproofing / construction target -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M51,46 L57,46 L57,51 C57,54 54,56 54,56 C54,56 51,54 51,51 Z" />
+        
+    <path
+        android:fillColor="#FFB300"
+        android:pathData="M53,48 L55,48 L55,51 C55,52 54,53 54,53 C54,53 53,52 53,51 Z" />
+</vector>
