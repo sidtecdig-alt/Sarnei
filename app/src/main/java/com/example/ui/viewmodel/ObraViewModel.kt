@@ -48,7 +48,7 @@ class ObraViewModel(application: Application) : AndroidViewModel(application) {
     private val _isUserAuthenticated = MutableStateFlow(true) // Starts as true. If biometric is enabled, we prompt verification
     val isUserAuthenticated: StateFlow<Boolean> = _isUserAuthenticated.asStateFlow()
 
-    private val _registeredFingerprints = MutableStateFlow(setOf("Nilton (Dono)", "Valdecir (Supervisor)"))
+    private val _registeredFingerprints = MutableStateFlow(setOf("Nilton", "Valdecir", "Gabriel", "Vanderlei", "Sidnei"))
     val registeredFingerprints: StateFlow<Set<String>> = _registeredFingerprints.asStateFlow()
 
     fun toggleDarkMode() {
@@ -62,7 +62,7 @@ class ObraViewModel(application: Application) : AndroidViewModel(application) {
     fun setBiometricLoginEnabled(enabled: Boolean) {
         _isBiometricLoginEnabled.value = enabled
         if (enabled && _registeredFingerprints.value.isEmpty()) {
-            _registeredFingerprints.value = setOf("Nilton (Dono)")
+            _registeredFingerprints.value = setOf("Nilton")
         }
         if (enabled) {
             _isUserAuthenticated.value = false
@@ -166,7 +166,7 @@ class ObraViewModel(application: Application) : AndroidViewModel(application) {
     var status = MutableStateFlow("Iniciada") // "Em andamento", "Iniciada", "Cancelada", "Aguardando", "Pausada"
     var description = MutableStateFlow("")
     
-    // Workers: Sidnei (Supervisor), Nilton, Valdecir, Geovane, Giovani
+    // Workers: Sidnei, Nilton, Valdecir, Gabriel, Vanderlei
     private val _selectedWorkers = MutableStateFlow(setOf<String>())
     val selectedWorkers = _selectedWorkers.asStateFlow()
 

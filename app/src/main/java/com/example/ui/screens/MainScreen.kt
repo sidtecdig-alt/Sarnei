@@ -56,6 +56,13 @@ import com.example.ui.viewmodel.calculateDaysBetween
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.io.File
+import java.io.FileOutputStream
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import androidx.core.content.FileProvider
 
 fun sendWhatsAppMessage(context: Context, phoneNumber: String, message: String) {
     try {
@@ -69,6 +76,29 @@ fun sendWhatsAppMessage(context: Context, phoneNumber: String, message: String) 
     } catch (e: Exception) {
         Toast.makeText(context, "Erro ao abrir o WhatsApp: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
     }
+}
+
+fun copyUriToInternalStorage(context: Context, uri: Uri): Uri? {
+    return try {
+        val inputStream = context.contentResolver.openInputStream(uri) ?: return null
+        val fileName = "img_${System.currentTimeMillis()}.jpg"
+        val file = File(context.filesDir, fileName)
+        val outputStream = FileOutputStream(file)
+        inputStream.use { input ->
+            outputStream.use { output ->
+                input.copyTo(output)
+            }
+        }
+        Uri.fromFile(file)
+    } catch (e: Exception) {
+        e.printStackTrace()
+        null
+    }
+}
+
+fun createTempImageFile(context: Context): File {
+    val fileName = "img_temp_${System.currentTimeMillis()}.jpg"
+    return File(context.cacheDir, fileName)
 }
 
 @Composable
@@ -348,7 +378,7 @@ fun MainScreen(viewModel: ObraViewModel) {
                                     }
                                 }
                                 Text(
-                                    "Supervisor Responsável: Sidnei",
+                                    "Aplicador Responsável: Sidnei",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -453,7 +483,11 @@ fun MainScreen(viewModel: ObraViewModel) {
                     onAddNewClick = {
                         viewModel.clearForm()
                         selectedTab = 2
-                    }
+                    },
+                    onPhotoClick = { photoName ->
+                        zoomedPhoto = photoName
+                    },
+                    mockPhotos = mockPhotos
                 )
                 2 -> FormScreen(
                     viewModel = viewModel,
@@ -502,6 +536,7 @@ fun MainScreen(viewModel: ObraViewModel) {
     // Photo details modal (zoom) dialog
     if (zoomedPhoto != null) {
         val currentPhotoName = zoomedPhoto!!
+        val isReal = currentPhotoName.startsWith("content://") || currentPhotoName.startsWith("file://") || currentPhotoName.startsWith("/")
         val matchingDesign = mockPhotos.firstOrNull { it.first == currentPhotoName } 
             ?: Pair(currentPhotoName, Brush.linearGradient(listOf(Color.DarkGray, Color.Gray)))
 
@@ -536,36 +571,52 @@ fun MainScreen(viewModel: ObraViewModel) {
                     
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Large simulated image representation
+                    // Large simulated image representation or real AsyncImage
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(240.dp)
+                            .height(280.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(matchingDesign.second),
+                            .background(if (isReal) Color.Black else Color.LightGray),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Default.PhotoCamera,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(56.dp)
+                        if (isReal) {
+                            AsyncImage(
+                                model = currentPhotoName,
+                                contentDescription = "Foto ampliada da obra",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = matchingDesign.first,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
-                            Text(
-                                text = "Foto Registrada em Obra • Alta Definição",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.8f)
-                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(matchingDesign.second),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(
+                                        imageVector = Icons.Default.PhotoCamera,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(56.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = matchingDesign.first,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
+                                    Text(
+                                        text = "Foto Registrada em Obra • Alta Definição",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.8f)
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -622,7 +673,7 @@ fun MainScreen(viewModel: ObraViewModel) {
                     )
                     
                     val features = listOf(
-                        "👷 *Supervisor*: Sidnei agora é o supervisor responsável encarregado.",
+                        "👷 *Aplicadores*: Sidnei, Nilton, Valdecir, Gabriel e Vanderlei fazem parte da equipe de aplicadores.",
                         "📈 *Materiais por Período*: Gráficos avançados divididos por período Geral, Semanal (últimos 28 dias) e Mensal.",
                         "👥 *Equipe de Aplicadores*: Atualização de terminologia de colaboradores para aplicadores nas telas.",
                         "⚡ *Entrada Direta*: Entrada de fluxo instantânea sem necessidade de login biométrico para maior rapidez.",
@@ -1392,7 +1443,9 @@ fun ObrasListScreen(
     isDetailed: Boolean,
     onEditClick: (Obra) -> Unit,
     onDeleteClick: (Obra) -> Unit,
-    onAddNewClick: () -> Unit
+    onAddNewClick: () -> Unit,
+    onPhotoClick: (String) -> Unit,
+    mockPhotos: List<Pair<String, Brush>>
 ) {
     if (obras.isEmpty()) {
         Box(
@@ -1472,7 +1525,9 @@ fun ObrasListScreen(
                         ObraDetailCard(
                             obra = obra,
                             onEditClick = { onEditClick(obra) },
-                            onDeleteClick = { onDeleteClick(obra) }
+                            onDeleteClick = { onDeleteClick(obra) },
+                            onPhotoClick = onPhotoClick,
+                            mockPhotos = mockPhotos
                         )
                     } else {
                         ObraMiniatureCard(
@@ -1611,7 +1666,9 @@ fun ObraMiniatureCard(
 fun ObraDetailCard(
     obra: Obra,
     onEditClick: () -> Unit,
-    onDeleteClick: () -> Unit
+    onDeleteClick: () -> Unit,
+    onPhotoClick: (String) -> Unit,
+    mockPhotos: List<Pair<String, Brush>>
 ) {
     val context = LocalContext.current
     ElevatedCard(
@@ -1987,6 +2044,62 @@ fun ObraDetailCard(
                 }
             }
 
+            // Attached Photos Gallery
+            val savedPhotos = remember(obra.photosJson) {
+                val list = mutableListOf<String>()
+                try {
+                    val arr = JSONArray(obra.photosJson)
+                    for (i in 0 until arr.length()) {
+                        list.add(arr.getString(i))
+                    }
+                } catch (_: Exception) {}
+                list
+            }
+
+            if (savedPhotos.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "REGISTROS FOTOGRÁFICOS DA OBRA (CLIQUE PARA AMPLIAR)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    savedPhotos.forEach { photoUri ->
+                        val isReal = photoUri.startsWith("content://") || photoUri.startsWith("file://") || photoUri.startsWith("/")
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onPhotoClick(photoUri) }
+                        ) {
+                            if (isReal) {
+                                AsyncImage(
+                                    model = photoUri,
+                                    contentDescription = "Foto registrada",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                val matchingDesign = mockPhotos.firstOrNull { it.first == photoUri }
+                                    ?: Pair(photoUri, Brush.linearGradient(listOf(Color.DarkGray, Color.Gray)))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(matchingDesign.second)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // WhatsApp trigger for Completed Obras with OK Test
             val days = calculateDaysBetween(obra.testStartDate, obra.testEndDate)
             val totalLoss = obra.testInitialVolume - obra.testFinalVolume
@@ -1998,13 +2111,13 @@ fun ObraDetailCard(
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
                     onClick = {
-                        val execName = if (obra.executedBy.isBlank()) "Sidnei (Supervisor) / Nilton" else obra.executedBy
+                        val execName = if (obra.executedBy.isBlank()) "Sidnei / Nilton" else obra.executedBy
                         val msg = """
                             *EDF IMPER - RELATÓRIO DE MONITORAMENTO*
                             
                             🏁 *OBRA CONCLUÍDA & TESTE OK!*
                             
-                            👷 *Supervisor*: $execName
+                            👷 *Aplicadores*: $execName
                             🏢 *Cliente*: ${obra.clientName}
                             📍 *Endereço*: ${obra.clientAddress}
                             🛠️ *Serviço Realizado*: ${obra.serviceType}
@@ -2140,7 +2253,39 @@ fun FormScreen(
     var productInputName by remember { mutableStateOf("") }
     var productInputQty by remember { mutableStateOf("") }
 
-    val workersList = listOf("Sidnei (Supervisor)", "Nilton", "Valdecir", "Geovane", "Giovani")
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let {
+            val localUri = copyUriToInternalStorage(context, it)
+            if (localUri != null) {
+                viewModel.addPhoto(localUri.toString())
+                Toast.makeText(context, "Foto adicionada da galeria!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "Erro ao processar imagem.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    var tempPhotoFile by remember { mutableStateOf<File?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success) {
+            tempPhotoFile?.let { file ->
+                val uri = Uri.fromFile(file)
+                val localUri = copyUriToInternalStorage(context, uri)
+                if (localUri != null) {
+                    viewModel.addPhoto(localUri.toString())
+                    Toast.makeText(context, "Foto da câmera salva!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Erro ao salvar foto.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    val workersList = listOf("Sidnei", "Nilton", "Valdecir", "Gabriel", "Vanderlei")
 
     LazyColumn(
         modifier = Modifier
@@ -2787,14 +2932,29 @@ fun FormScreen(
                             photos.forEachIndexed { i, photoName ->
                                 val design = mockPhotos.firstOrNull { it.first == photoName }
                                     ?: Pair(photoName, Brush.linearGradient(listOf(Color.DarkGray, Color.Gray)))
+                                val isReal = photoName.startsWith("content://") || photoName.startsWith("file://") || photoName.startsWith("/")
                                 
                                 Box(
                                     modifier = Modifier
                                         .size(80.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(design.second)
                                         .clickable { onPhotoClick(photoName) }
                                 ) {
+                                    if (isReal) {
+                                        AsyncImage(
+                                            model = photoName,
+                                            contentDescription = "Foto da obra",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(design.second)
+                                        )
+                                    }
+
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -2802,7 +2962,7 @@ fun FormScreen(
                                         contentAlignment = Alignment.BottomCenter
                                     ) {
                                         Text(
-                                            text = design.first.take(12) + "...",
+                                            text = if (isReal) "Foto ${i + 1}" else (design.first.take(12) + "..."),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color.White,
                                             fontWeight = FontWeight.Bold,
@@ -2843,19 +3003,26 @@ fun FormScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Buttons to generate simulated mock photos
+                    // Buttons to generate simulated mock photos or capture via camera/gallery
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
                             onClick = {
-                                val availableMocks = mockPhotos.map { it.first }
-                                // Pick one randomly that isn't already added, or default
-                                val remaining = availableMocks.filter { !photos.contains(it) }
-                                val toAdd = if (remaining.isNotEmpty()) remaining.random() else "Foto de Área Extra " + (photos.size + 1)
-                                viewModel.addPhoto(toAdd)
-                                Toast.makeText(context, "Foto capturada e anexada!", Toast.LENGTH_SHORT).show()
+                                try {
+                                    val tempFile = createTempImageFile(context)
+                                    tempPhotoFile = tempFile
+                                    val authority = "${context.packageName}.fileprovider"
+                                    val fileProviderUri = FileProvider.getUriForFile(
+                                        context,
+                                        authority,
+                                        tempFile
+                                    )
+                                    cameraLauncher.launch(fileProviderUri)
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "Erro ao abrir câmera: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                }
                             },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(8.dp)
@@ -2866,17 +3033,17 @@ fun FormScreen(
 
                         FilledTonalButton(
                             onClick = {
-                                val availableMocks = mockPhotos.map { it.first }
-                                val remaining = availableMocks.filter { !photos.contains(it) }
-                                val toAdd = if (remaining.isNotEmpty()) remaining.random() else "Foto Importada " + (photos.size + 1)
-                                viewModel.addPhoto(toAdd)
-                                Toast.makeText(context, "Foto importada da galeria!", Toast.LENGTH_SHORT).show()
+                                try {
+                                    galleryLauncher.launch("image/*")
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "Erro ao abrir galeria: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                }
                             },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
-                            Text("Adicionar Mais Fotos")
+                            Text("Galeria")
                         }
                     }
                 }
