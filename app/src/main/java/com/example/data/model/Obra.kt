@@ -25,5 +25,6 @@ data class Obra(
     val postConstructionNotes: String,
     val photosJson: String = "[]", // List of JSON photo names or paths
     val observations: String,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val isArchived: Boolean = false
 )

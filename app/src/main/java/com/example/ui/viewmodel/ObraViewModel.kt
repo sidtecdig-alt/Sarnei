@@ -32,6 +32,13 @@ class ObraViewModel(application: Application) : AndroidViewModel(application) {
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+        // Auto-seed if database is empty to restore client records
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(1200)
+            if (allObras.value.isEmpty()) {
+                seedInitialObras()
+            }
+        }
     }
 
     // App Preferences / UI States
@@ -48,7 +55,7 @@ class ObraViewModel(application: Application) : AndroidViewModel(application) {
     private val _isUserAuthenticated = MutableStateFlow(true) // Starts as true. If biometric is enabled, we prompt verification
     val isUserAuthenticated: StateFlow<Boolean> = _isUserAuthenticated.asStateFlow()
 
-    private val _registeredFingerprints = MutableStateFlow(setOf("Nilton", "Valdecir", "Gabriel", "Vanderlei", "Sidnei"))
+    private val _registeredFingerprints = MutableStateFlow(setOf("Nilton", "Valdecir", "Gabriel", "Vanderlei", "Sidnei", "Geovane"))
     val registeredFingerprints: StateFlow<Set<String>> = _registeredFingerprints.asStateFlow()
 
     fun toggleDarkMode() {
@@ -129,6 +136,7 @@ class ObraViewModel(application: Application) : AndroidViewModel(application) {
         today.set(Calendar.MILLISECOND, 0)
 
         obras.filter { obra ->
+            if (obra.isArchived) return@filter false
             // Remind about obras that are "Aguardando" or "Iniciada"
             val stateMatch = obra.status.equals("Aguardando", ignoreCase = true) ||
                     obra.status.equals("Iniciada", ignoreCase = true)
@@ -151,8 +159,8 @@ class ObraViewModel(application: Application) : AndroidViewModel(application) {
 
     val testReminders: StateFlow<List<Obra>> = allObras.combine(MutableStateFlow(Unit)) { obras, _ ->
         obras.filter { obra ->
-            // Remind about tightness tests that are NOT finished
-            obra.hasWaterTightnessTest && !obra.isTestFinished
+            // Remind about tightness tests that are NOT finished and NOT archived
+            obra.hasWaterTightnessTest && !obra.isTestFinished && !obra.isArchived
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -165,8 +173,9 @@ class ObraViewModel(application: Application) : AndroidViewModel(application) {
     var endDate = MutableStateFlow("")
     var status = MutableStateFlow("Iniciada") // "Em andamento", "Iniciada", "Cancelada", "Aguardando", "Pausada"
     var description = MutableStateFlow("")
+    var isArchived = MutableStateFlow(false)
     
-    // Workers: Sidnei, Nilton, Valdecir, Gabriel, Vanderlei
+    // Workers: Sidnei, Nilton, Valdecir, Gabriel, Vanderlei, Geovane
     private val _selectedWorkers = MutableStateFlow(setOf<String>())
     val selectedWorkers = _selectedWorkers.asStateFlow()
 
@@ -313,6 +322,7 @@ class ObraViewModel(application: Application) : AndroidViewModel(application) {
         _photos.value = loadedPhotos
 
         observations.value = obra.observations
+        isArchived.value = obra.isArchived
     }
 
     fun clearForm() {
@@ -324,6 +334,7 @@ class ObraViewModel(application: Application) : AndroidViewModel(application) {
         endDate.value = ""
         status.value = "Iniciada"
         description.value = ""
+        isArchived.value = false
         _selectedWorkers.value = emptySet()
         hasWaterTightnessTest.value = false
         testStartDate.value = ""
@@ -384,7 +395,8 @@ class ObraViewModel(application: Application) : AndroidViewModel(application) {
             postConstructionNotes = postConstructionNotes.value.trim(),
             photosJson = photosArray.toString(),
             observations = observations.value.trim(),
-            timestamp = System.currentTimeMillis()
+            timestamp = System.currentTimeMillis(),
+            isArchived = isArchived.value
         )
 
         viewModelScope.launch {
@@ -401,6 +413,294 @@ class ObraViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteObra(obra: Obra) {
         viewModelScope.launch {
             repository.delete(obra)
+        }
+    }
+
+    fun toggleArchiveObra(obra: Obra) {
+        viewModelScope.launch {
+            val updated = obra.copy(isArchived = !obra.isArchived)
+            repository.update(updated)
+        }
+    }
+
+    fun archiveCompletedAndTestOkObras(context: android.content.Context) {
+        viewModelScope.launch {
+            val currentList = allObras.value
+            var count = 0
+            currentList.forEach { obra ->
+                val isCompleted = obra.status.equals("Concluída", ignoreCase = true)
+                val isTestOk = obra.hasWaterTightnessTest && obra.isTestFinished
+                if (!obra.isArchived && (isCompleted || isTestOk)) {
+                    val updatedObra = obra.copy(isArchived = true)
+                    repository.update(updatedObra)
+                    count++
+                }
+            }
+            if (count > 0) {
+                android.widget.Toast.makeText(
+                    context,
+                    "$count obras/testes arquivados com sucesso!",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            } else {
+                android.widget.Toast.makeText(
+                    context,
+                    "Nenhuma obra concluída ou teste finalizado para arquivar.",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    fun unarchiveAllObras(context: android.content.Context) {
+        viewModelScope.launch {
+            val currentList = allObras.value
+            var count = 0
+            currentList.forEach { obra ->
+                if (obra.isArchived) {
+                    val updatedObra = obra.copy(isArchived = false)
+                    repository.update(updatedObra)
+                    count++
+                }
+            }
+            if (count > 0) {
+                android.widget.Toast.makeText(
+                    context,
+                    "$count obras/testes restauradas com sucesso!",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            } else {
+                android.widget.Toast.makeText(
+                    context,
+                    "Nenhuma obra arquivada encontrada para restaurar.",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    fun fazerBackupLocal(context: android.content.Context) {
+        viewModelScope.launch {
+            try {
+                val currentList = allObras.value
+                val backupArray = org.json.JSONArray()
+                currentList.forEach { obra ->
+                    val obj = org.json.JSONObject().apply {
+                        put("clientName", obra.clientName)
+                        put("clientAddress", obra.clientAddress)
+                        put("serviceType", obra.serviceType)
+                        put("startDate", obra.startDate)
+                        put("endDate", obra.endDate)
+                        put("status", obra.status)
+                        put("description", obra.description)
+                        put("executedBy", obra.executedBy)
+                        put("hasWaterTightnessTest", obra.hasWaterTightnessTest)
+                        put("testStartDate", obra.testStartDate)
+                        put("testEndDate", obra.testEndDate)
+                        put("testInitialVolume", obra.testInitialVolume)
+                        put("testFinalVolume", obra.testFinalVolume)
+                        put("isTestFinished", obra.isTestFinished)
+                        put("productsJson", obra.productsJson)
+                        put("hasPostConstruction", obra.hasPostConstruction)
+                        put("postConstructionNotes", obra.postConstructionNotes)
+                        put("observations", obra.observations)
+                        put("isArchived", obra.isArchived)
+                    }
+                    backupArray.put(obj)
+                }
+                
+                val sharedPrefs = context.getSharedPreferences("ObrasBackupPrefs", android.content.Context.MODE_PRIVATE)
+                sharedPrefs.edit().putString("local_backup_json", backupArray.toString()).apply()
+                
+                android.widget.Toast.makeText(
+                    context,
+                    "Backup local de ${currentList.size} obras gerado com sucesso!",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(
+                    context,
+                    "Erro ao gerar backup: ${e.localizedMessage}",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    fun restaurarBackupLocal(context: android.content.Context) {
+        viewModelScope.launch {
+            try {
+                val sharedPrefs = context.getSharedPreferences("ObrasBackupPrefs", android.content.Context.MODE_PRIVATE)
+                val backupJson = sharedPrefs.getString("local_backup_json", null)
+                if (backupJson.isNullOrBlank()) {
+                    android.widget.Toast.makeText(
+                        context,
+                        "Nenhum backup local encontrado para restaurar!",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    return@launch
+                }
+                
+                val backupArray = org.json.JSONArray(backupJson)
+                var countRestored = 0
+                
+                // Limpa o banco atual antes do restore
+                allObras.value.forEach { repository.delete(it) }
+                
+                for (i in 0 until backupArray.length()) {
+                    val obj = backupArray.getJSONObject(i)
+                    val obra = Obra(
+                        clientName = obj.optString("clientName"),
+                        clientAddress = obj.optString("clientAddress"),
+                        serviceType = obj.optString("serviceType"),
+                        startDate = obj.optString("startDate"),
+                        endDate = obj.optString("endDate"),
+                        status = obj.optString("status"),
+                        description = obj.optString("description"),
+                        executedBy = obj.optString("executedBy"),
+                        hasWaterTightnessTest = obj.optBoolean("hasWaterTightnessTest"),
+                        testStartDate = obj.optString("testStartDate"),
+                        testEndDate = obj.optString("testEndDate"),
+                        testInitialVolume = obj.optDouble("testInitialVolume"),
+                        testFinalVolume = obj.optDouble("testFinalVolume"),
+                        isTestFinished = obj.optBoolean("isTestFinished"),
+                        productsJson = obj.optString("productsJson", "[]"),
+                        hasPostConstruction = obj.optBoolean("hasPostConstruction"),
+                        postConstructionNotes = obj.optString("postConstructionNotes"),
+                        observations = obj.optString("observations"),
+                        isArchived = obj.optBoolean("isArchived")
+                    )
+                    repository.insert(obra)
+                    countRestored++
+                }
+                
+                android.widget.Toast.makeText(
+                    context,
+                    "Sucesso! $countRestored obras restauradas a partir do backup.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(
+                    context,
+                    "Erro ao restaurar backup: ${e.localizedMessage}",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    fun seedInitialObras() {
+        viewModelScope.launch {
+            val sample1 = Obra(
+                clientName = "Marmoraria Pinheiro",
+                clientAddress = "Av. das Palmeiras, 1420 - Centro",
+                serviceType = "Impermeabilização",
+                startDate = "10/05/2026",
+                endDate = "15/05/2026",
+                status = "Concluída",
+                description = "Laje superior e canais de escoamento de água.",
+                executedBy = "Nilton, Valdecir",
+                hasWaterTightnessTest = true,
+                testStartDate = "12/05/2026",
+                testEndDate = "15/05/2026",
+                testInitialVolume = 1500.0,
+                testFinalVolume = 1500.0,
+                isTestFinished = true,
+                productsJson = "[{\"name\":\"Manta Asfáltica 4mm\",\"quantity\":12.0},{\"name\":\"Primer Asfáltico Eco\",\"quantity\":2.0}]",
+                hasPostConstruction = false,
+                postConstructionNotes = "",
+                observations = "Teste de estanqueidade realizado sem vazamentos detectados. Obra finalizada com sucesso.",
+                isArchived = false
+            )
+            val sample2 = Obra(
+                clientName = "Residencial Bela Vista",
+                clientAddress = "Rua Floriano Peixoto, 789 - Parque de San Rafael",
+                serviceType = "Reparo",
+                startDate = "01/06/2026",
+                endDate = "08/06/2026",
+                status = "Concluída",
+                description = "Impermeabilização do dreno de escoamento e reservatório d'água.",
+                executedBy = "Gabriel, Vanderlei",
+                hasWaterTightnessTest = true,
+                testStartDate = "05/06/2026",
+                testEndDate = "08/06/2026",
+                testInitialVolume = 3000.0,
+                testFinalVolume = 2998.0,
+                isTestFinished = true,
+                productsJson = "[{\"name\":\"Argamassa Polimérica\",\"quantity\":8.0}]",
+                hasPostConstruction = true,
+                postConstructionNotes = "Verificar dreno após as próximas chuvas para garantir escoamento ideal.",
+                observations = "A infiltração foi completamente eliminada.",
+                isArchived = false
+            )
+            val sample3 = Obra(
+                clientName = "Condomínio Edifício Imperial",
+                clientAddress = "Av. Atlântica, 442 - Copacabana",
+                serviceType = "Impermeabilização",
+                startDate = "10/06/2026",
+                endDate = "18/06/2026",
+                status = "Concluída",
+                description = "Impermeabilização estrutural de piscina coletiva.",
+                executedBy = "Carlos, Valdecir",
+                hasWaterTightnessTest = true,
+                testStartDate = "14/06/2026",
+                testEndDate = "17/06/2026",
+                testInitialVolume = 15000.0,
+                testFinalVolume = 14995.0,
+                isTestFinished = true,
+                productsJson = "[{\"name\":\"Manta Líquida PU\",\"quantity\":15.0},{\"name\":\"Tela de Poliéster\",\"quantity\":3.0}]",
+                hasPostConstruction = false,
+                postConstructionNotes = "",
+                observations = "Piscina totalmente estanque, testada e aprovada para receber o revestimento cerâmico.",
+                isArchived = false
+            )
+            val sample4 = Obra(
+                clientName = "Clínica Odontológica Sorriso",
+                clientAddress = "Rua das Rosas, 102 - Bairro Jardim",
+                serviceType = "Impermeabilização",
+                startDate = "18/06/2026",
+                endDate = "21/06/2026",
+                status = "Concluída",
+                description = "Impermeabilização de banheiros sociais e copa de atendimento.",
+                executedBy = "Nilton, Gabriel",
+                hasWaterTightnessTest = true,
+                testStartDate = "19/06/2026",
+                testEndDate = "21/06/2026",
+                testInitialVolume = 200.0,
+                testFinalVolume = 200.0,
+                isTestFinished = true,
+                productsJson = "[{\"name\":\"Argamassa Polimérica Flex\",\"quantity\":5.0}]",
+                hasPostConstruction = false,
+                postConstructionNotes = "",
+                observations = "Área de box testada por 48 horas com nível constante, sem sinais de vazamentos nos andares inferiores.",
+                isArchived = false
+            )
+            val sample5 = Obra(
+                clientName = "Supermercado Compre Bem",
+                clientAddress = "Av. Brasil, 850 - Vila Nova",
+                serviceType = "Reparo",
+                startDate = "20/06/2026",
+                endDate = "23/06/2026",
+                status = "Concluída",
+                description = "Tratamento anticorrosivo e impermeabilização interna de calhas metálicas extensas.",
+                executedBy = "Vanderlei, Valdecir",
+                hasWaterTightnessTest = true,
+                testStartDate = "21/06/2026",
+                testEndDate = "22/06/2026",
+                testInitialVolume = 500.0,
+                testFinalVolume = 500.0,
+                isTestFinished = true,
+                productsJson = "[{\"name\":\"Fita Asfáltica Multiuso\",\"quantity\":4.0},{\"name\":\"Esmalte Alquídico\",\"quantity\":1.0}]",
+                hasPostConstruction = true,
+                postConstructionNotes = "Agendar vistoria de acompanhamento após o primeiro período de chuvas fortes.",
+                observations = "Calhas limpas, tratadas e vedadas contra infiltrações pluviais.",
+                isArchived = false
+            )
+            repository.insert(sample1)
+            repository.insert(sample2)
+            repository.insert(sample3)
+            repository.insert(sample4)
+            repository.insert(sample5)
         }
     }
 

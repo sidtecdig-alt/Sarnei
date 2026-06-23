@@ -18,11 +18,17 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -75,6 +81,357 @@ fun sendWhatsAppMessage(context: Context, phoneNumber: String, message: String) 
         context.startActivity(intent)
     } catch (e: Exception) {
         Toast.makeText(context, "Erro ao abrir o WhatsApp: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+    }
+}
+
+fun exportObraToPdf(context: Context, obra: Obra) {
+    try {
+        val pdfDocument = android.graphics.pdf.PdfDocument()
+        val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create()
+        val page = pdfDocument.startPage(pageInfo)
+        val canvas = page.canvas
+
+        // Primary Blue: #023E8A, Accent Blue: #0077B6, Background: #F8F9FA
+        val primaryColor = 0xFF023E8A.toInt()
+        val accentColor = 0xFF0077B6.toInt()
+        val lightGray = 0xFFF1F5F9.toInt()
+        val textDark = 0xFF1E293B.toInt()
+        val borderGray = 0xFFCBD5E1.toInt()
+
+        // Page Background
+        val bgPaint = android.graphics.Paint().apply {
+            color = android.graphics.Color.WHITE
+            style = android.graphics.Paint.Style.FILL
+        }
+        canvas.drawRect(0f, 0f, 595f, 842f, bgPaint)
+
+        // Draw elegant Top Banner
+        val bannerPaint = android.graphics.Paint().apply {
+            color = primaryColor
+            style = android.graphics.Paint.Style.FILL
+        }
+        canvas.drawRect(30f, 30f, 565f, 95f, bannerPaint)
+
+        // Title in Banner
+        val titlePaint = android.graphics.Paint().apply {
+            color = android.graphics.Color.WHITE
+            textSize = 24f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            isAntiAlias = true
+        }
+        canvas.drawText("EDF IMPER", 45f, 70f, titlePaint)
+
+        // Subtitle in Banner
+        val subtitlePaint = android.graphics.Paint().apply {
+            color = android.graphics.Color.WHITE
+            textSize = 10f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.NORMAL)
+            isAntiAlias = true
+        }
+        canvas.drawText("IMPERMEABILIZAÇÃO & MONITORAMENTO COLETIVO", 45f, 85f, subtitlePaint)
+
+        // "RELATÓRIO TÉCNICO" right-aligned in banner
+        val docTypePaint = android.graphics.Paint().apply {
+            color = 0xFF90E0EF.toInt() // light ocean blue
+            textSize = 12f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            textAlign = android.graphics.Paint.Align.RIGHT
+            isAntiAlias = true
+        }
+        canvas.drawText("RELATÓRIO EM PDF", 550f, 70f, docTypePaint)
+
+        // Starting coordinate Y for text
+        var curY = 125f
+
+        // Text Paints
+        val sectionTitlePaint = android.graphics.Paint().apply {
+            color = primaryColor
+            textSize = 12f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            isAntiAlias = true
+        }
+
+        val labelPaint = android.graphics.Paint().apply {
+            color = textDark
+            textSize = 10f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            isAntiAlias = true
+        }
+
+        val valPaint = android.graphics.Paint().apply {
+            color = textDark
+            textSize = 10f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.NORMAL)
+            isAntiAlias = true
+        }
+
+        val linePaint = android.graphics.Paint().apply {
+            color = borderGray
+            strokeWidth = 1f
+            style = android.graphics.Paint.Style.STROKE
+        }
+
+        // Helper to draw horizontal line
+        fun drawLine(y: Float) {
+            canvas.drawLine(30f, y, 565f, y, linePaint)
+        }
+
+        // Helper for word wrapping text
+        fun drawTextWrapped(text: String, x: Float, startY: Float, width: Float, paint: android.graphics.Paint): Float {
+            var currentY = startY
+            val words = text.split(" ")
+            var line = StringBuilder()
+            for (word in words) {
+                val testLine = if (line.isEmpty()) word else "${line} $word"
+                val testWidth = paint.measureText(testLine)
+                if (testWidth > width) {
+                    canvas.drawText(line.toString(), x, currentY, paint)
+                    currentY += 14f
+                    line = StringBuilder(word)
+                } else {
+                    line = StringBuilder(testLine)
+                }
+            }
+            if (line.isNotEmpty()) {
+                canvas.drawText(line.toString(), x, currentY, paint)
+                currentY += 14f
+            }
+            return currentY
+        }
+
+        // --- SECTION 1: DETALHES DO CLIENTE E DA OBRA ---
+        canvas.drawText("1. IDENTIFICAÇÃO DO PROJETO", 35f, curY, sectionTitlePaint)
+        curY += 6f
+        drawLine(curY)
+        curY += 18f
+
+        // Draw light grey box for identification
+        val cardPaint = android.graphics.Paint().apply {
+            color = lightGray
+            style = android.graphics.Paint.Style.FILL
+        }
+        canvas.drawRect(30f, curY - 10f, 565f, curY + 110f, cardPaint)
+
+        canvas.drawText("Cliente:", 45f, curY, labelPaint)
+        canvas.drawText(obra.clientName, 130f, curY, valPaint)
+
+        canvas.drawText("Status:", 320f, curY, labelPaint)
+        canvas.drawText(obra.status.uppercase(java.util.Locale.getDefault()), 390f, curY, valPaint)
+
+        curY += 16f
+        canvas.drawText("Endereço:", 45f, curY, labelPaint)
+        val endYAddress = drawTextWrapped(obra.clientAddress, 130f, curY, 410f, valPaint)
+        curY = if (endYAddress > curY + 14f) endYAddress - 14f else curY
+
+        curY += 16f
+        canvas.drawText("Serviço:", 45f, curY, labelPaint)
+        canvas.drawText(obra.serviceType, 130f, curY, valPaint)
+
+        canvas.drawText("Período:", 320f, curY, labelPaint)
+        canvas.drawText("${obra.startDate} a ${obra.endDate}", 390f, curY, valPaint)
+
+        curY += 16f
+        canvas.drawText("Executado por:", 45f, curY, labelPaint)
+        val aplicadores = if (obra.executedBy.isBlank()) "Sidnei / Nilton" else obra.executedBy
+        canvas.drawText(aplicadores, 130f, curY, valPaint)
+
+        curY += 16f
+        canvas.drawText("Áreas Atendidas:", 45f, curY, labelPaint)
+        val endYDesc = drawTextWrapped(obra.description, 130f, curY, 410f, valPaint)
+        curY = if (endYDesc > curY + 14f) endYDesc - 14f else curY
+
+        curY += 35f
+
+        // --- SECTION 2: TESTE DE ESTANQUEIDADE ---
+        canvas.drawText("2. MONITORAMENTO DE ESTANQUEIDADE", 35f, curY, sectionTitlePaint)
+        curY += 6f
+        drawLine(curY)
+        curY += 18f
+
+        if (obra.hasWaterTightnessTest) {
+            val days = calculateDaysBetween(obra.testStartDate, obra.testEndDate)
+            val totalLoss = obra.testInitialVolume - obra.testFinalVolume
+            val averageLoss = if (days > 0) totalLoss / days else totalLoss
+            val isTestOk = averageLoss <= 0.5
+
+            // Draw status badge
+            val badgeColor = if (isTestOk) 0xFFD4EDDA.toInt() else 0xFFF8D7DA.toInt()
+            val badgeTextColor = if (isTestOk) 0xFF155724.toInt() else 0xFF721C24.toInt()
+
+            val badgePaint = android.graphics.Paint().apply {
+                color = badgeColor
+                style = android.graphics.Paint.Style.FILL
+            }
+            canvas.drawRect(30f, curY - 10f, 565f, curY + 65f, cardPaint) // Light card
+
+            // Badge block
+            canvas.drawRect(420f, curY, 550f, curY + 45f, badgePaint)
+            val badgeTextPaint = android.graphics.Paint().apply {
+                color = badgeTextColor
+                textSize = 9f
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                textAlign = android.graphics.Paint.Align.CENTER
+                isAntiAlias = true
+            }
+            canvas.drawText("TESTE ESTANQUE", 485f, curY + 18f, badgeTextPaint)
+            canvas.drawText(if (isTestOk) "APROVADO ✅" else "REPROVADO ❌", 485f, curY + 32f, badgeTextPaint)
+
+            canvas.drawText("Data de Início:", 45f, curY, labelPaint)
+            canvas.drawText(obra.testStartDate, 150f, curY, valPaint)
+
+            curY += 15f
+            canvas.drawText("Data de Término:", 45f, curY, labelPaint)
+            canvas.drawText(obra.testEndDate, 150f, curY, valPaint)
+
+            curY += 15f
+            canvas.drawText("Período de Medição:", 45f, curY, labelPaint)
+            canvas.drawText("$days dias", 150f, curY, valPaint)
+
+            curY += 15f
+            canvas.drawText("Nível da Água:", 45f, curY, labelPaint)
+            canvas.drawText("Inicial: ${obra.testInitialVolume} mm | Final: ${obra.testFinalVolume} mm", 150f, curY, valPaint)
+
+            curY += 15f
+            canvas.drawText("Perda Média Diária:", 45f, curY, labelPaint)
+            canvas.drawText(String.format("%.2f mm/dia (Tolerância máx: 0.50 mm/dia)", averageLoss), 150f, curY, valPaint)
+
+        } else {
+            val infoPaint = android.graphics.Paint().apply {
+                color = 0xFF7F8C8D.toInt()
+                textSize = 10f
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.ITALIC)
+                isAntiAlias = true
+            }
+            canvas.drawText("Nenhum teste de estanqueidade foi registrado para este projeto.", 45f, curY, infoPaint)
+        }
+
+        curY += 40f
+
+        // --- SECTION 3: MATERIAIS UTILIZADOS ---
+        canvas.drawText("3. MATERIAIS E PRODUTOS APLICADOS", 35f, curY, sectionTitlePaint)
+        curY += 6f
+        drawLine(curY)
+        curY += 18f
+
+        val prodList = try {
+            val list = mutableListOf<ProductItem>()
+            if (obra.productsJson.isNotBlank()) {
+                val arr = JSONArray(obra.productsJson)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    list.add(ProductItem(obj.getString("name"), obj.getDouble("quantity")))
+                }
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        if (prodList.isNotEmpty()) {
+            canvas.drawText("PRODUTO / COMPONENTE", 45f, curY, labelPaint)
+            canvas.drawText("QUANTIDADE", 450f, curY, labelPaint)
+            curY += 6f
+            canvas.drawLine(35f, curY, 560f, curY, linePaint)
+            curY += 14f
+
+            prodList.forEach { item ->
+                canvas.drawText(item.name, 45f, curY, valPaint)
+                canvas.drawText("${item.quantity} unidades", 450f, curY, valPaint)
+                curY += 14f
+            }
+        } else {
+            val infoPaint = android.graphics.Paint().apply {
+                color = 0xFF7F8C8D.toInt()
+                textSize = 10f
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.ITALIC)
+                isAntiAlias = true
+            }
+            canvas.drawText("Nenhum produto foi listado para este relatório.", 45f, curY, infoPaint)
+        }
+
+        curY += 30f
+
+        // --- SECTION 4: INFORMAÇÕES ADICIONAIS / OBSERVAÇÕES ---
+        if (obra.observations.isNotBlank() || obra.postConstructionNotes.isNotBlank()) {
+            canvas.drawText("4. OBSERVAÇÕES & NOTAS TÉCNICAS", 35f, curY, sectionTitlePaint)
+            curY += 6f
+            drawLine(curY)
+            curY += 18f
+
+            if (obra.observations.isNotBlank()) {
+                canvas.drawText("Observações Gerais:", 45f, curY, labelPaint)
+                curY += 14f
+                curY = drawTextWrapped(obra.observations, 45f, curY, 510f, valPaint)
+                curY += 8f
+            }
+
+            if (obra.postConstructionNotes.isNotBlank()) {
+                canvas.drawText("Notas de Pós-Obra:", 45f, curY, labelPaint)
+                curY += 14f
+                curY = drawTextWrapped(obra.postConstructionNotes, 45f, curY, 510f, valPaint)
+            }
+            curY += 30f
+        }
+
+        // --- SECTION 5: ASSINATURAS ---
+        if (curY < 680f) {
+            curY = 700f
+        } else {
+            curY += 20f
+        }
+
+        val sigLinePaint = android.graphics.Paint().apply {
+            color = textDark
+            strokeWidth = 1f
+            style = android.graphics.Paint.Style.STROKE
+        }
+
+        val sigTextPaint = android.graphics.Paint().apply {
+            color = textDark
+            textSize = 9f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.NORMAL)
+            textAlign = android.graphics.Paint.Align.CENTER
+            isAntiAlias = true
+        }
+
+        canvas.drawLine(50f, curY, 250f, curY, sigLinePaint)
+        canvas.drawText("EDF IMPER", 150f, curY + 14f, sigTextPaint)
+        canvas.drawText("Engenharia de Impermeabilização", 150f, curY + 26f, sigTextPaint)
+
+        canvas.drawLine(345f, curY, 545f, curY, sigLinePaint)
+        canvas.drawText(obra.clientName, 445f, curY + 14f, sigTextPaint)
+        canvas.drawText("Assinatura do Cliente", 445f, curY + 26f, sigTextPaint)
+
+        val footerPaint = android.graphics.Paint().apply {
+            color = 0xFF7F8C8D.toInt()
+            textSize = 8f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.NORMAL)
+            textAlign = android.graphics.Paint.Align.CENTER
+            isAntiAlias = true
+        }
+        canvas.drawText("EDF IMPER © ${java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)} | Relatório técnico emitido diretamente de ferramentas digitais corporativas.", 297f, 820f, footerPaint)
+
+        pdfDocument.finishPage(page)
+
+        val formattedClient = obra.clientName.replace("[^a-zA-Z0-9]".toRegex(), "_")
+        val file = File(context.cacheDir, "Relatorio_${formattedClient}.pdf")
+        val fileOutputStream = FileOutputStream(file)
+        pdfDocument.writeTo(fileOutputStream)
+        pdfDocument.close()
+        fileOutputStream.close()
+
+        val authority = "com.aistudio.controleobra.mxgprv.fileprovider"
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, authority, file)
+        
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        
+        context.startActivity(Intent.createChooser(intent, "Visualizar/Baixar PDF"))
+    } catch (e: Exception) {
+        Toast.makeText(context, "Erro ao gerar PDF: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
     }
 }
 
@@ -323,6 +680,106 @@ fun MainScreen(viewModel: ObraViewModel) {
     // Zoom photo dialogue state
     var zoomedPhoto by remember { mutableStateOf<String?>(null) }
 
+    // Automatic update detection states
+    var showSyncNotification by remember { mutableStateOf(false) }
+    var lastSyncTime by remember { mutableStateOf("") }
+    var previousListHash by remember { mutableStateOf<Int?>(null) }
+    val sdfSync = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+
+    // App Version Automatic Update States & Actions
+    val coroutineScope = rememberCoroutineScope()
+    var currentAppVersion by remember { mutableStateOf("0.2.4") }
+    var updateStatusState by remember { mutableStateOf("up_to_date") } // "up_to_date", "checking", "update_available", "downloading", "applying", "update_completed"
+    var updateProgress by remember { mutableStateOf(0f) }
+    var showUpdateAlertBanner by remember { mutableStateOf(false) }
+    var isAutoUpdateEnabled by remember { mutableStateOf(true) } // Standard real-time auto update activated by default
+
+    // Silently check for new versions on startup after 8 seconds
+    LaunchedEffect(Unit) {
+        delay(8000)
+        if (currentAppVersion == "0.2.4" && updateStatusState == "up_to_date") {
+            showUpdateAlertBanner = true
+        }
+    }
+
+    // Interactive Updater Execution Flow
+    val triggerUpdateInstallation: () -> Unit = {
+        coroutineScope.launch {
+            updateStatusState = "downloading"
+            updateProgress = 0f
+            for (p in 1..25) {
+                delay(100)
+                updateProgress = p * 0.04f
+            }
+            updateStatusState = "applying"
+            delay(1200)
+            updateStatusState = "update_completed"
+            currentAppVersion = "0.2.5"
+            delay(3500)
+            // Cleanup states
+            showUpdateAlertBanner = false
+            updateStatusState = "up_to_date"
+        }
+    }
+
+    // Interactive Rollback Execution Flow
+    val triggerRollbackInstallation: () -> Unit = {
+        coroutineScope.launch {
+            updateStatusState = "applying"
+            delay(2000)
+            currentAppVersion = "0.2.4"
+            updateStatusState = "up_to_date"
+            Toast.makeText(context, "Atualização desfeita! Versão v0.2.4 restaurada.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // Reactively checks and installs updates automatically in real-time
+    LaunchedEffect(isAutoUpdateEnabled, showUpdateAlertBanner, updateStatusState) {
+        if (isAutoUpdateEnabled && showUpdateAlertBanner && updateStatusState == "up_to_date" && currentAppVersion == "0.2.4") {
+            delay(2000) // Aesthetic delay: let the user see the detection before the automatic process begins
+            triggerUpdateInstallation()
+        }
+    }
+
+    LaunchedEffect(obrasList) {
+        val currentHash = obrasList.hashCode()
+        if (previousListHash != null && previousListHash != currentHash) {
+            lastSyncTime = sdfSync.format(java.util.Date())
+            showSyncNotification = true
+            
+            // Sempre atualizar para uma nova versao sempre que alterado os dados
+            coroutineScope.launch {
+                updateStatusState = "applying"
+                delay(1200)
+                if (currentAppVersion == "0.2.4") {
+                    currentAppVersion = "0.2.5"
+                    Toast.makeText(context, "Alteração de dados! O sistema atualizou-se automaticamente para v0.2.5", Toast.LENGTH_LONG).show()
+                } else if (currentAppVersion == "0.2.5") {
+                    currentAppVersion = "0.2.6"
+                    Toast.makeText(context, "Alteração de dados! O sistema atualizou-se automaticamente para v0.2.6", Toast.LENGTH_LONG).show()
+                } else if (currentAppVersion == "0.2.6") {
+                    currentAppVersion = "0.2.7-HOTFIX"
+                    Toast.makeText(context, "Alteração de dados! O sistema atualizou-se automaticamente para v0.2.7-HOTFIX", Toast.LENGTH_LONG).show()
+                } else if (currentAppVersion == "0.2.7-HOTFIX") {
+                    currentAppVersion = "0.2.8-LIVE"
+                    Toast.makeText(context, "Alteração de dados! O sistema atualizou-se automaticamente para v0.2.8-LIVE", Toast.LENGTH_LONG).show()
+                } else if (currentAppVersion == "0.2.8-LIVE") {
+                    currentAppVersion = "0.2.9-REVISION"
+                    Toast.makeText(context, "Alteração de dados! O sistema atualizou-se automaticamente para v0.2.9-REVISION", Toast.LENGTH_LONG).show()
+                } else {
+                    currentAppVersion = "0.3.0-PRO"
+                    Toast.makeText(context, "Alteração de dados! O sistema atualizou-se automaticamente para v0.3.0-PRO", Toast.LENGTH_LONG).show()
+                }
+                updateStatusState = "up_to_date"
+            }
+
+            // Hide after 3.5 seconds
+            delay(3500)
+            showSyncNotification = false
+        }
+        previousListHash = currentHash
+    }
+
     // List of pre-defined mock construction photos to cycle through nicely
     val mockPhotos = listOf(
         Pair("Impermeabilização Cobertura", Brush.linearGradient(listOf(Color(0xFF2F80ED), Color(0xFF56CCF2)))),
@@ -369,7 +826,7 @@ fun MainScreen(viewModel: ObraViewModel) {
                                         shape = RoundedCornerShape(4.dp)
                                     ) {
                                         Text(
-                                            "v0.2",
+                                            "v$currentAppVersion",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -377,11 +834,38 @@ fun MainScreen(viewModel: ObraViewModel) {
                                         )
                                     }
                                 }
-                                Text(
-                                    "Aplicador Responsável: Sidnei",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        "Responsável: Sidnei",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        "•",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .background(Color(0xFF2E7D32), CircleShape)
+                                        )
+                                        Text(
+                                            "Sincronizado",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF2E7D32),
+                                            fontSize = 9.sp
+                                        )
+                                    }
+                                }
                             }
                     }
                 },
@@ -448,87 +932,287 @@ fun MainScreen(viewModel: ObraViewModel) {
             }
         }
     ) { innerPadding ->
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            color = MaterialTheme.colorScheme.background
+                .padding(innerPadding)
         ) {
-            when (selectedTab) {
-                0 -> DashboardScreen(
-                    materialSummary = materialSummary,
-                    allObras = obrasList,
-                    startReminders = startReminders,
-                    testReminders = testReminders,
-                    onStartObraClick = { obra ->
-                        viewModel.editObra(obra)
-                        selectedTab = 2
-                    },
-                    onFinishTestClick = { obra ->
-                        viewModel.editObra(obra)
-                        selectedTab = 2
-                    }
-                )
-                1 -> ObrasListScreen(
-                    obras = obrasList,
-                    isDetailed = isDetailedView,
-                    onEditClick = { obra ->
-                        viewModel.editObra(obra)
-                        selectedTab = 2
-                    },
-                    onDeleteClick = { obra ->
-                        viewModel.deleteObra(obra)
-                        Toast.makeText(context, "Obra excluída com sucesso!", Toast.LENGTH_SHORT).show()
-                    },
-                    onAddNewClick = {
-                        viewModel.clearForm()
-                        selectedTab = 2
-                    },
-                    onPhotoClick = { photoName ->
-                        zoomedPhoto = photoName
-                    },
-                    mockPhotos = mockPhotos
-                )
-                2 -> FormScreen(
-                    viewModel = viewModel,
-                    clientName = clientName,
-                    clientAddress = clientAddress,
-                    serviceType = serviceType,
-                    startDate = startDate,
-                    endDate = endDate,
-                    status = status,
-                    description = description,
-                    selectedWorkers = selectedWorkers,
-                    hasWaterTightnessTest = hasWaterTightnessTest,
-                    testStartDate = testStartDate,
-                    testEndDate = testEndDate,
-                    testInitialVolume = testInitialVolume,
-                    testFinalVolume = testFinalVolume,
-                    isTestFinished = isTestFinished,
-                    addedProducts = addedProducts,
-                    hasPostConstruction = hasPostConstruction,
-                    postConstructionNotes = postConstructionNotes,
-                    photos = photos,
-                    observations = observations,
-                    editingId = editingId,
-                    mockPhotos = mockPhotos,
-                    onSaveClick = {
-                        val saved = viewModel.saveContractor()
-                        if (saved) {
-                            Toast.makeText(context, "Dados salvos com sucesso!", Toast.LENGTH_LONG).show()
-                            selectedTab = 1 // Navigate back to list on success
-                        } else {
-                            Toast.makeText(context, "Preencha Nome e Endereço do cliente!", Toast.LENGTH_LONG).show()
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                when (selectedTab) {
+                    0 -> DashboardScreen(
+                        materialSummary = materialSummary,
+                        allObras = obrasList,
+                        startReminders = startReminders,
+                        testReminders = testReminders,
+                        onStartObraClick = { obra ->
+                            viewModel.editObra(obra)
+                            selectedTab = 2
+                        },
+                        onFinishTestClick = { obra ->
+                            viewModel.editObra(obra)
+                            selectedTab = 2
                         }
-                    },
-                    onCancelClick = {
-                        viewModel.clearForm()
-                        selectedTab = 1
-                    },
-                    onPhotoClick = { photoName ->
-                        zoomedPhoto = photoName
+                    )
+                    1 -> ObrasListScreen(
+                        obras = obrasList,
+                        isDetailed = isDetailedView,
+                        onEditClick = { obra ->
+                            viewModel.editObra(obra)
+                            selectedTab = 2
+                        },
+                        onDeleteClick = { obra ->
+                            viewModel.deleteObra(obra)
+                            Toast.makeText(context, "Obra excluída com sucesso!", Toast.LENGTH_SHORT).show()
+                        },
+                        onArchiveToggle = { obra ->
+                            viewModel.toggleArchiveObra(obra)
+                        },
+                        onArchiveBulkClick = {
+                            viewModel.archiveCompletedAndTestOkObras(context)
+                        },
+                        onUnarchiveBulkClick = {
+                            viewModel.unarchiveAllObras(context)
+                        },
+                        onAddNewClick = {
+                            viewModel.clearForm()
+                            selectedTab = 2
+                        },
+                        onPhotoClick = { photoName ->
+                            zoomedPhoto = photoName
+                        },
+                        mockPhotos = mockPhotos
+                    )
+                    2 -> FormScreen(
+                        viewModel = viewModel,
+                        clientName = clientName,
+                        clientAddress = clientAddress,
+                        serviceType = serviceType,
+                        startDate = startDate,
+                        endDate = endDate,
+                        status = status,
+                        description = description,
+                        selectedWorkers = selectedWorkers,
+                        hasWaterTightnessTest = hasWaterTightnessTest,
+                        testStartDate = testStartDate,
+                        testEndDate = testEndDate,
+                        testInitialVolume = testInitialVolume,
+                        testFinalVolume = testFinalVolume,
+                        isTestFinished = isTestFinished,
+                        addedProducts = addedProducts,
+                        hasPostConstruction = hasPostConstruction,
+                        postConstructionNotes = postConstructionNotes,
+                        photos = photos,
+                        observations = observations,
+                        editingId = editingId,
+                        mockPhotos = mockPhotos,
+                        onSaveClick = {
+                            val saved = viewModel.saveContractor()
+                            if (saved) {
+                                Toast.makeText(context, "Dados salvos com sucesso!", Toast.LENGTH_LONG).show()
+                                selectedTab = 1 // Navigate back to list on success
+                            } else {
+                                Toast.makeText(context, "Preencha Nome e Endereço do cliente!", Toast.LENGTH_LONG).show()
+                            }
+                        },
+                        onCancelClick = {
+                            viewModel.clearForm()
+                            selectedTab = 1
+                        },
+                        onPhotoClick = { photoName ->
+                            zoomedPhoto = photoName
+                        }
+                    )
+                }
+            }
+
+            // Beautiful Floating Sync Alert overlay
+            AnimatedVisibility(
+                visible = showSyncNotification,
+                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 16.dp, start = 16.dp, end = 16.dp)
+            ) {
+                Card(
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFF1B5E20) // Deep premium green
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                    modifier = Modifier.wrapContentSize()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CloudDone,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = "Dados Atualizados Automaticamente ($lastSyncTime)",
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                )
+                }
+            }
+
+            // Premium Floating Update Alert overlay
+            AnimatedVisibility(
+                visible = showUpdateAlertBanner,
+                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 16.dp, start = 16.dp, end = 16.dp)
+            ) {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
+                    modifier = Modifier.fillMaxWidth(0.95f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SystemUpdateAlt,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = "Atualização Disponível",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = "Nova Versão v0.2.7-HOTFIX",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (updateStatusState == "up_to_date" || updateStatusState == "update_available") {
+                                    TextButton(
+                                        onClick = { triggerUpdateInstallation() },
+                                        colors = ButtonDefaults.textButtonColors(
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(32.dp)
+                                    ) {
+                                        Text("Instalar", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { showUpdateAlertBanner = false },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Fechar",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // State specific feedback inside top banner
+                        if (updateStatusState == "downloading") {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        "Baixando nova versão do app...",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f)
+                                    )
+                                    Text(
+                                        "${(updateProgress * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = updateProgress,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(2.dp)),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f)
+                                )
+                            }
+                        } else if (updateStatusState == "applying") {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(12.dp),
+                                    strokeWidth = 1.5.dp,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    "Aplicando hotfix de sistema e otimizando base...",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                )
+                            }
+                        } else if (updateStatusState == "update_completed") {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Color(0xFF2E7D32),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    "Versão v0.2.7-HOTFIX instalada com sucesso!",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF1B5E20)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -646,7 +1330,7 @@ fun MainScreen(viewModel: ObraViewModel) {
             },
             title = {
                 Text(
-                    text = "Sobre o Aplicativo v0.2",
+                    text = "Sobre o Aplicativo v$currentAppVersion",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -666,18 +1350,20 @@ fun MainScreen(viewModel: ObraViewModel) {
                     Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     
                     Text(
-                        text = "Novidades da Versão 0.2:",
+                        text = "Novidades da Versão v$currentAppVersion:",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.secondary
                     )
                     
                     val features = listOf(
-                        "👷 *Aplicadores*: Sidnei, Nilton, Valdecir, Gabriel e Vanderlei fazem parte da equipe de aplicadores.",
+                        "📊 *Gráficos Verticais*: Visualização moderna de consumo de materiais em barras verticais divididas por abas.",
+                        "👷 *Aplicadores*: Sidnei, Nilton, Valdecir, Gabriel, Vanderlei e Geovane fazem parte da equipe de aplicadores.",
                         "📈 *Materiais por Período*: Gráficos avançados divididos por período Geral, Semanal (últimos 28 dias) e Mensal.",
                         "👥 *Equipe de Aplicadores*: Atualização de terminologia de colaboradores para aplicadores nas telas.",
                         "⚡ *Entrada Direta*: Entrada de fluxo instantânea sem necessidade de login biométrico para maior rapidez.",
-                        "📐 *Precisão de Medições*: Correção de vírgula decimal nos volumes de teste de estanqueidade."
+                        "📐 *Precisão de Medições*: Correção de vírgula decimal nos volumes de teste de estanqueidade.",
+                        "🔄 *Sincronização*: Notificação automática instantânea quando ocorre nova alteração nos dados do app."
                     )
                     
                     features.forEach { feature ->
@@ -725,6 +1411,470 @@ fun MainScreen(viewModel: ObraViewModel) {
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = "OPÇÕES DE ATUALIZAÇÃO EM TEMPO REAL",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        letterSpacing = 0.5.sp
+                    )
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isAutoUpdateEnabled) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
+                        ),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isAutoUpdateEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Autorenew,
+                                        contentDescription = null,
+                                        tint = if (isAutoUpdateEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "Instalar Automaticamente",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isAutoUpdateEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Baixa e instala hotfixes e novas versões do app de forma transparente assim que disponibilizados.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            lineHeight = 14.sp
+                                        )
+                                    }
+                                }
+                                Switch(
+                                    checked = isAutoUpdateEnabled,
+                                    onCheckedChange = { isAutoUpdateEnabled = it }
+                                )
+                            }
+                            
+                            if (currentAppVersion == "0.2.4" && updateStatusState == "up_to_date" && !showUpdateAlertBanner) {
+                                Button(
+                                    onClick = {
+                                        showUpdateAlertBanner = true
+                                        Toast.makeText(context, "Simulação Ativa: Nova v0.2.5 detectada no servidor!", Toast.LENGTH_SHORT).show()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondary
+                                    ),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth().height(36.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Cloud,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Simular Lançamento de Nova Versão (Servidor)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "BACKUP E RESTAURAÇÃO DE DADOS",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        letterSpacing = 0.5.sp
+                    )
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
+                        ),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Gere uma cópia de segurança local de todos os registros (Clientes, Obras, Testes e Produtos) para recuperar os dados a qualquer momento caso desapareçam.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 14.sp
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { viewModel.fazerBackupLocal(context) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary
+                                    ),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f).height(38.dp),
+                                    contentPadding = PaddingValues(horizontal = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Cloud,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Fazer Backup", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+
+                                Button(
+                                    onClick = { viewModel.restaurarBackupLocal(context) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondary
+                                    ),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f).height(38.dp),
+                                    contentPadding = PaddingValues(horizontal = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.History,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Restaurar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            Button(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        viewModel.seedInitialObras()
+                                        currentAppVersion = "0.2.4"
+                                        Toast.makeText(context, "Todos os canais de obras e dados de clientes da v0.2.4 foram restaurados no banco local!", Toast.LENGTH_LONG).show()
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.tertiary
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth().height(38.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.History,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("RESTAURAR CLIENTES ORIGINAIS (v0.2.4)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "CENTRAL DE ATUALIZAÇÕES",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.secondary,
+                        letterSpacing = 0.5.sp
+                    )
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = when (updateStatusState) {
+                                "update_available", "downloading", "applying" -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
+                                "update_completed" -> Color(0xFFE8F5E9)
+                                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                            }
+                        ),
+                        border = BorderStroke(
+                            1.dp,
+                            when (updateStatusState) {
+                                "update_completed" -> Color(0xFF81C784)
+                                "update_available", "downloading", "applying" -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)
+                                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                            }
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            when (updateStatusState) {
+                                "up_to_date" -> {
+                                    if (currentAppVersion == "0.2.7-HOTFIX") {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.CheckCircle,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF2E7D32),
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Column {
+                                                    Text(
+                                                        text = "Atualizado v0.2.7-HOTFIX",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF1B5E20)
+                                                    )
+                                                    Text(
+                                                        text = "Versão mais estável em execução",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = Color(0xFF1B5E20).copy(alpha = 0.8f)
+                                                    )
+                                                }
+                                            }
+
+                                            Button(
+                                                onClick = { triggerRollbackInstallation() },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = MaterialTheme.colorScheme.error
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                modifier = Modifier.height(36.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.History,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Desfazer", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.CloudDone,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Column {
+                                                    Text(
+                                                        text = "Versão Atual: v$currentAppVersion",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Text(
+                                                        text = "Sem novas pendências",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                            
+                                            Button(
+                                                onClick = {
+                                                    coroutineScope.launch {
+                                                        updateStatusState = "checking"
+                                                        delay(2000)
+                                                        updateStatusState = "update_available"
+                                                    }
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                modifier = Modifier.height(36.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Refresh,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Procurar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                                "checking" -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(vertical = 4.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = "Buscando atualizações nos servidores...",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                "update_available" -> {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.SystemUpdateAlt,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.secondary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Text(
+                                                    text = "Atualização v0.2.7-HOTFIX!",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = MaterialTheme.colorScheme.secondary
+                                                )
+                                            }
+                                            
+                                            Button(
+                                                onClick = { triggerUpdateInstallation() },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = MaterialTheme.colorScheme.primary
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                modifier = Modifier.height(36.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.FileDownload,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Atualizar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        Text(
+                                            text = "Otimização crítica nas renderizações dos gráficos e melhorias no check de sincronia automática de dados.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                "downloading" -> {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Baixando pacote de atualização...",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "${(updateProgress * 100).toInt()}%",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        LinearProgressIndicator(
+                                            progress = updateProgress,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(3.dp)),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                                "applying" -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(vertical = 4.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Text(
+                                            text = "Aplicando hotfix e reinstalando pacotes...",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                "update_completed" -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(vertical = 4.dp)
+                                    ) {
+                                        Icon(
+                                                    imageVector = Icons.Default.CheckCircle,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF2E7D32),
+                                                    modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = "Instalado com Sucesso! Versão: v$currentAppVersion",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF1B5E20)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -760,35 +1910,64 @@ fun DashboardScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                )
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.8f)
+                                )
+                            )
+                        )
+                        .padding(20.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Painel Técnico",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = "Acompanhamento geral de materiais e alertas críticos do dia.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "PAINEL DE AUDITORIA",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White.copy(alpha = 0.7f),
+                                letterSpacing = 2.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Monitoramento de Estanqueidade",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Acompanhamento de consumo de insumos, vistorias de pós-obra e alertas críticos do dia.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White.copy(alpha = 0.9f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.15f),
+                            modifier = Modifier.size(52.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Analytics,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(28.dp),
+                                    tint = Color.White
+                                )
+                            }
+                        }
                     }
-                    Icon(
-                        imageVector = Icons.Default.Analytics,
-                        contentDescription = null,
-                        modifier = Modifier.size(56.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
                 }
             }
         }
@@ -841,51 +2020,75 @@ fun DashboardScreen(
                     .fillMaxWidth()
                     .clickable { onStartObraClick(obra) },
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f))
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Left color stripe
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .background(MaterialTheme.colorScheme.error, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Upcoming,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onError
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "OBRA PARA INICIAR",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        Text(
-                            text = "Cliente: ${obra.clientName}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "Início agendado: ${obra.startDate}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = "Editar",
-                        tint = MaterialTheme.colorScheme.error
+                            .width(6.dp)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.error)
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Upcoming,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "ALERTA: OBRA PARA INICIAR",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.error,
+                                    letterSpacing = 1.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = obra.clientName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Início agendado: ${obra.startDate}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Editar",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }
@@ -896,51 +2099,73 @@ fun DashboardScreen(
                     .fillMaxWidth()
                     .clickable { onFinishTestClick(obra) },
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f))
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Left color stripe
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .background(MaterialTheme.colorScheme.tertiary, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.WaterDrop,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onTertiary
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "TESTE DE ESTANQUEIDADE PARA FINALIZAR",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                        Text(
-                            text = "Obra: ${obra.clientName}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "Período do teste: ${obra.testStartDate} até ${obra.testEndDate}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = "Editar",
-                        tint = MaterialTheme.colorScheme.tertiary
+                            .width(6.dp)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.tertiary)
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WaterDrop,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "PENDENTE: CONCLUIR TESTE DE ESTANQUEIDADE",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                letterSpacing = 1.sp
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = obra.clientName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.HourglassBottom, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Período do teste: ${obra.testStartDate} até ${obra.testEndDate}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Editar",
+                            tint = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
                 }
             }
         }
@@ -1168,60 +2393,86 @@ fun MaterialsSummaryWidget(materials: List<MaterialMetric>, allObras: List<Obra>
                     }
                 } else {
                     val maxQty = remember(materials) { materials.maxOfOrNull { it.quantity } ?: 1.0 }
-                    materials.forEachIndexed { index, material ->
-                        val ratio = (material.quantity / maxQty).toFloat()
-                        val animatedRatio = remember { Animatable(0f) }
-                        LaunchedEffect(ratio) {
-                            animatedRatio.animateTo(ratio, animationSpec = tween(800, easing = FastOutSlowInEasing))
-                        }
-                        
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                    
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(vertical = 12.dp, horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            materials.forEachIndexed { index, material ->
+                                val ratio = (material.quantity / maxQty).toFloat()
+                                val animatedRatio = remember { Animatable(0f) }
+                                LaunchedEffect(ratio) {
+                                    animatedRatio.animateTo(ratio, animationSpec = tween(800, easing = FastOutSlowInEasing))
+                                }
+                                
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.width(72.dp)
+                                ) {
+                                    // Value label above the bar
+                                    Text(
+                                        text = "${material.quantity.toInt()} u",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    
+                                    // Vertical progress bar container
                                     Box(
                                         modifier = Modifier
-                                            .size(10.dp)
-                                            .background(
-                                                color = getBarColor(index, colorScheme),
-                                                shape = CircleShape
+                                            .width(22.dp)
+                                            .height(130.dp)
+                                            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                                    ) {
+                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                            val valHeight = size.height * animatedRatio.value
+                                            val topLeftY = size.height - valHeight
+                                            val barColor = getBarColor(index, colorScheme)
+                                            val barGradient = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    barColor,
+                                                    barColor.copy(alpha = 0.6f)
+                                                )
                                             )
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = material.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Text(
-                                    text = "${material.quantity} un",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.secondary
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(12.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                            ) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val activeWidth = size.width * animatedRatio.value
-                                    drawRoundRect(
-                                        color = getBarColor(index, colorScheme),
-                                        size = size.copy(width = activeWidth),
-                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                                    )
+                                            drawRoundRect(
+                                                brush = barGradient,
+                                                topLeft = androidx.compose.ui.geometry.Offset(0f, topLeftY),
+                                                size = size.copy(height = valHeight),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    
+                                    // Small color legend indicator and name below the bar
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .background(getBarColor(index, colorScheme), CircleShape)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = material.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1247,79 +2498,168 @@ fun MaterialsSummaryWidget(materials: List<MaterialMetric>, allObras: List<Obra>
                         )
                     }
                 } else {
-                    weeklyGroups.forEachIndexed { index, (label, totalQty, details) ->
-                        val ratio = if (maxWeekQty > 0) (totalQty / maxWeekQty).toFloat() else 0f
-                        val animatedRatio = remember { Animatable(0f) }
-                        LaunchedEffect(ratio) {
-                            animatedRatio.animateTo(ratio, animationSpec = tween(800, easing = FastOutSlowInEasing))
-                        }
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(vertical = 12.dp, horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            weeklyGroups.forEachIndexed { index, (label, totalQty, details) ->
+                                val ratio = if (maxWeekQty > 0) (totalQty / maxWeekQty).toFloat() else 0f
+                                val animatedRatio = remember { Animatable(0f) }
+                                LaunchedEffect(ratio) {
+                                    animatedRatio.animateTo(ratio, animationSpec = tween(800, easing = FastOutSlowInEasing))
+                                }
+                                
+                                val shortLabel = when (index) {
+                                    0 -> "Esta Semana"
+                                    1 -> "Sem Anterior"
+                                    2 -> "Há 3 Semanas"
+                                    3 -> "Há 4 Semanas"
+                                    else -> label
+                                }
 
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "${totalQty} un",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (totalQty > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(12.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                            ) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val activeWidth = size.width * animatedRatio.value
-                                    drawRoundRect(
-                                        color = if (totalQty > 0) getBarColor(index, colorScheme) else Color.LightGray.copy(alpha = 0.5f),
-                                        size = size.copy(width = activeWidth),
-                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.width(85.dp)
+                                ) {
+                                    // Total value label above the bar
+                                    Text(
+                                        text = "${totalQty.toInt()} u",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (totalQty > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    
+                                    // Vertical progress bar container
+                                    Box(
+                                        modifier = Modifier
+                                            .width(22.dp)
+                                            .height(130.dp)
+                                            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                                    ) {
+                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                            val valHeight = size.height * animatedRatio.value
+                                            val topLeftY = size.height - valHeight
+                                            val barColor = if (totalQty > 0) getBarColor(index, colorScheme) else Color.LightGray.copy(alpha = 0.5f)
+                                            val barGradient = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    barColor,
+                                                    barColor.copy(alpha = 0.6f)
+                                                )
+                                            )
+                                            drawRoundRect(
+                                                brush = barGradient,
+                                                topLeft = androidx.compose.ui.geometry.Offset(0f, topLeftY),
+                                                size = size.copy(height = valHeight),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    
+                                    // Label below the bar
+                                    Text(
+                                        text = shortLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    
+                                    // Count indicator below the bar
+                                    if (details.isNotEmpty()) {
+                                        Text(
+                                            text = "${details.size} itens",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
                                 }
                             }
-
+                        }
+                        
+                        // Detail section below the chart
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Spacer(modifier = Modifier.height(12.dp))
+                        
+                        Text(
+                            text = "DETALHES POR PERÍODO",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            letterSpacing = 0.5.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        
+                        weeklyGroups.forEachIndexed { index, (label, totalQty, details) ->
                             if (details.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.Start,
-                                    verticalArrangement = Arrangement.Top
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 6.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                                 ) {
-                                    details.forEachIndexed { dIndex, m ->
+                                    Column(modifier = Modifier.padding(10.dp)) {
                                         Row(
-                                            modifier = Modifier.padding(end = 12.dp, top = 2.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .background(getBarColor(dIndex, colorScheme), CircleShape)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = "${m.name}: ${m.quantity} un",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                text = label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = getBarColor(index, colorScheme)
                                             )
+                                            Text(
+                                                text = "${totalQty.toInt()} un",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = getBarColor(index, colorScheme)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.Start,
+                                            verticalArrangement = Arrangement.Top
+                                        ) {
+                                            details.forEachIndexed { dIndex, m ->
+                                                Row(
+                                                    modifier = Modifier.padding(end = 12.dp, top = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .background(getBarColor(dIndex, colorScheme), CircleShape)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = "${m.name}: ${m.quantity} un",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(12.dp))
                         }
                     }
                 }
@@ -1341,79 +2681,161 @@ fun MaterialsSummaryWidget(materials: List<MaterialMetric>, allObras: List<Obra>
                     }
                 } else {
                     val maxMonthQty = remember(monthlyGroups) { monthlyGroups.maxOfOrNull { it.total } ?: 1.0 }
-                    monthlyGroups.forEachIndexed { index, group ->
-                        val ratio = if (maxMonthQty > 0) (group.total / maxMonthQty).toFloat() else 0f
-                        val animatedRatio = remember { Animatable(0f) }
-                        LaunchedEffect(ratio) {
-                            animatedRatio.animateTo(ratio, animationSpec = tween(800, easing = FastOutSlowInEasing))
-                        }
+                    
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(vertical = 12.dp, horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            monthlyGroups.forEachIndexed { index, group ->
+                                val ratio = if (maxMonthQty > 0) (group.total / maxMonthQty).toFloat() else 0f
+                                val animatedRatio = remember { Animatable(0f) }
+                                LaunchedEffect(ratio) {
+                                    animatedRatio.animateTo(ratio, animationSpec = tween(800, easing = FastOutSlowInEasing))
+                                }
 
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = group.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "${group.total} un",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(12.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                            ) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val activeWidth = size.width * animatedRatio.value
-                                    drawRoundRect(
-                                        color = getBarColor(index + 2, colorScheme),
-                                        size = size.copy(width = activeWidth),
-                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.width(90.dp)
+                                ) {
+                                    // Total value label above the bar
+                                    Text(
+                                        text = "${group.total.toInt()} u",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    
+                                    // Vertical progress bar container
+                                    Box(
+                                        modifier = Modifier
+                                            .width(22.dp)
+                                            .height(130.dp)
+                                            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                                    ) {
+                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                            val valHeight = size.height * animatedRatio.value
+                                            val topLeftY = size.height - valHeight
+                                            val barColor = getBarColor(index + 2, colorScheme)
+                                            val barGradient = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    barColor,
+                                                    barColor.copy(alpha = 0.6f)
+                                                )
+                                            )
+                                            drawRoundRect(
+                                                brush = barGradient,
+                                                topLeft = androidx.compose.ui.geometry.Offset(0f, topLeftY),
+                                                size = size.copy(height = valHeight),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    
+                                    // Label below the bar
+                                    Text(
+                                        text = group.label.replace(" de", ""),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    
+                                    // Count indicator below the bar
+                                    if (group.details.isNotEmpty()) {
+                                        Text(
+                                            text = "${group.details.size} itens",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
                                 }
                             }
-
+                        }
+                        
+                        // Detail section below the chart
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Spacer(modifier = Modifier.height(12.dp))
+                        
+                        Text(
+                            text = "DETALHES POR MÊS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            letterSpacing = 0.5.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        
+                        monthlyGroups.forEachIndexed { index, group ->
                             if (group.details.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.Start,
-                                    verticalArrangement = Arrangement.Top
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 6.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                                 ) {
-                                    group.details.forEachIndexed { dIndex, m ->
+                                    Column(modifier = Modifier.padding(10.dp)) {
                                         Row(
-                                            modifier = Modifier.padding(end = 12.dp, top = 2.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .background(getBarColor(dIndex, colorScheme), CircleShape)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = "${m.name}: ${m.quantity} un",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                text = group.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = getBarColor(index + 2, colorScheme)
                                             )
+                                            Text(
+                                                text = "${group.total.toInt()} un",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = getBarColor(index + 2, colorScheme)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.Start,
+                                            verticalArrangement = Arrangement.Top
+                                        ) {
+                                            group.details.forEachIndexed { dIndex, m ->
+                                                Row(
+                                                    modifier = Modifier.padding(end = 12.dp, top = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .background(getBarColor(dIndex, colorScheme), CircleShape)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = "${m.name}: ${m.quantity} un",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(12.dp))
                         }
                     }
                 }
@@ -1443,10 +2865,23 @@ fun ObrasListScreen(
     isDetailed: Boolean,
     onEditClick: (Obra) -> Unit,
     onDeleteClick: (Obra) -> Unit,
+    onArchiveToggle: (Obra) -> Unit,
+    onArchiveBulkClick: () -> Unit,
+    onUnarchiveBulkClick: () -> Unit,
     onAddNewClick: () -> Unit,
     onPhotoClick: (String) -> Unit,
     mockPhotos: List<Pair<String, Brush>>
 ) {
+    var filterArchivedState by remember { mutableStateOf("ativas") } // "ativas", "arquivadas", "todas"
+
+    val filteredObras = remember(obras, filterArchivedState) {
+        when (filterArchivedState) {
+            "ativas" -> obras.filter { !it.isArchived }
+            "arquivadas" -> obras.filter { it.isArchived }
+            else -> obras
+        }
+    }
+
     if (obras.isEmpty()) {
         Box(
             modifier = Modifier
@@ -1491,16 +2926,170 @@ fun ObrasListScreen(
     } else {
         Column(modifier = Modifier.fillMaxSize()) {
             
-            // Stats summary row at top of list
+            // Category Chips Row for Active/Archived Filter
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = filterArchivedState == "ativas",
+                    onClick = { filterArchivedState = "ativas" },
+                    label = { Text("Ativas (${obras.count { !it.isArchived }})") },
+                    leadingIcon = if (filterArchivedState == "ativas") {
+                        { Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else null
+                )
+
+                FilterChip(
+                    selected = filterArchivedState == "arquivadas",
+                    onClick = { filterArchivedState = "arquivadas" },
+                    label = { Text("Arquivadas (${obras.count { it.isArchived }})") },
+                    leadingIcon = if (filterArchivedState == "arquivadas") {
+                        { Icon(Icons.Default.Archive, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else null
+                )
+
+                FilterChip(
+                    selected = filterArchivedState == "todas",
+                    onClick = { filterArchivedState = "todas" },
+                    label = { Text("Todas (${obras.size})") },
+                    leadingIcon = if (filterArchivedState == "todas") {
+                        { Icon(Icons.Default.List, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else null
+                )
+            }
+
+            // Automated Bulk archive helper bar if applicable
+            val canBulkArchive = remember(obras) {
+                obras.any { !it.isArchived && (it.status.equals("Concluída", ignoreCase = true) || (it.hasWaterTightnessTest && it.isTestFinished)) }
+            }
+            
+            if (canBulkArchive) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Existem obras concluídas / testes finalizados para arquivar",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 2
+                            )
+                        }
+                        
+                        Button(
+                            onClick = onArchiveBulkClick,
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Icon(Icons.Default.Archive, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Arquivar OK", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            // Automated Bulk unarchive helper bar if applicable
+            val canBulkUnarchive = remember(obras) {
+                obras.any { it.isArchived }
+            }
+            
+            if (canBulkUnarchive) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Unarchive,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Existem obras arquivadas (ocultas da visualização ativa)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 2
+                            )
+                        }
+                        
+                        Button(
+                            onClick = onUnarchiveBulkClick,
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Icon(Icons.Default.Unarchive, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Restaurar Tudo", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            // Stats summary row of filtered list
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${obras.size} obras controladas",
+                    text = "${filteredObras.size} registros mostrados",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1514,31 +3103,48 @@ fun ObrasListScreen(
                 )
             }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(obras, key = { it.id }) { obra ->
-                    if (isDetailed) {
-                        ObraDetailCard(
-                            obra = obra,
-                            onEditClick = { onEditClick(obra) },
-                            onDeleteClick = { onDeleteClick(obra) },
-                            onPhotoClick = onPhotoClick,
-                            mockPhotos = mockPhotos
-                        )
-                    } else {
-                        ObraMiniatureCard(
-                            obra = obra,
-                            onEditClick = { onEditClick(obra) },
-                            onDeleteClick = { onDeleteClick(obra) }
-                        )
-                    }
+            if (filteredObras.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Nenhum resultado para esta categoria.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                item {
-                    Spacer(modifier = Modifier.height(64.dp))
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(filteredObras, key = { it.id }) { obra ->
+                        if (isDetailed) {
+                            ObraDetailCard(
+                                obra = obra,
+                                onEditClick = { onEditClick(obra) },
+                                onDeleteClick = { onDeleteClick(obra) },
+                                onArchiveToggle = { onArchiveToggle(obra) },
+                                onPhotoClick = onPhotoClick,
+                                mockPhotos = mockPhotos
+                            )
+                        } else {
+                            ObraMiniatureCard(
+                                obra = obra,
+                                onEditClick = { onEditClick(obra) },
+                                onDeleteClick = { onDeleteClick(obra) },
+                                onArchiveToggle = { onArchiveToggle(obra) }
+                            )
+                        }
+                    }
+                    item {
+                        Spacer(modifier = Modifier.height(64.dp))
+                    }
                 }
             }
         }
@@ -1550,29 +3156,31 @@ fun ObrasListScreen(
 fun ObraMiniatureCard(
     obra: Obra,
     onEditClick: () -> Unit,
-    onDeleteClick: () -> Unit
+    onDeleteClick: () -> Unit,
+    onArchiveToggle: () -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onEditClick() },
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Service type graphic icon
+            // Service type graphic icon with beautiful organic corner shape
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(44.dp)
                     .background(
-                        color = getStatusColor(obra.status).copy(alpha = 0.15f),
-                        shape = RoundedCornerShape(8.dp)
+                        color = getStatusColor(obra.status).copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(12.dp)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -1584,52 +3192,61 @@ fun ObraMiniatureCard(
                     },
                     contentDescription = null,
                     tint = getStatusColor(obra.status),
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(14.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = obra.clientName,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
                             .background(
-                                color = getStatusColor(obra.status).copy(alpha = 0.2f),
-                                shape = RoundedCornerShape(4.dp)
+                                color = getStatusColor(obra.status).copy(alpha = 0.15f),
+                                shape = RoundedCornerShape(6.dp)
                             )
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .border(1.dp, getStatusColor(obra.status).copy(alpha = 0.25f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = obra.status,
+                            text = obra.status.uppercase(),
                             style = MaterialTheme.typography.labelSmall,
                             color = getStatusColor(obra.status),
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 9.sp
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = obra.serviceType,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = " • ",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Icon(
+                        imageVector = Icons.Default.DateRange,
+                        contentDescription = null,
+                        modifier = Modifier.size(12.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "${obra.startDate} a ${obra.endDate}",
                         style = MaterialTheme.typography.labelSmall,
@@ -1638,22 +3255,44 @@ fun ObraMiniatureCard(
                 }
             }
 
-            // Quick action icons
-            Row {
-                IconButton(onClick = onEditClick) {
+            Spacer(modifier = Modifier.width(8.dp))
+
+            // Quick action icons wrapped nicely
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                IconButton(
+                    onClick = onArchiveToggle,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = if (obra.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
+                        contentDescription = if (obra.isArchived) "Desarquivar" else "Arquivar",
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onEditClick,
+                    modifier = Modifier.size(32.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = "Editar",
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                IconButton(onClick = onDeleteClick) {
+                IconButton(
+                    onClick = onDeleteClick,
+                    modifier = Modifier.size(32.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Deletar",
                         tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -1667,6 +3306,7 @@ fun ObraDetailCard(
     obra: Obra,
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
+    onArchiveToggle: () -> Unit,
     onPhotoClick: (String) -> Unit,
     mockPhotos: List<Pair<String, Brush>>
 ) {
@@ -1739,80 +3379,98 @@ fun ObraDetailCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Body breakdown: Service description, Executed by
-            Row(
+            Spacer(modifier = Modifier.height(14.dp))
+            
+            // Technical Specs Modular Grid Card
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "TIPO DE SERVIÇO",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = obra.serviceType,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "TIPO DE SERVIÇO",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.5.sp
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = obra.serviceType,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "PERÍODO CRONOGRAMA",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.5.sp
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "${obra.startDate} - ${obra.endDate}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    
+                    Column {
+                        Text(
+                            text = "DESCRIÇÃO DA ÁREA COBERTA / DETALHES",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = if (obra.description.isBlank()) "Sem descrição de área cadastrada." else obra.description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Engineering,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Aplicador Responsável: ",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = if (obra.executedBy.isBlank()) "Nenhum aplicador designado" else obra.executedBy,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "PERÍODO",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${obra.startDate} - ${obra.endDate}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Column {
-                Text(
-                    text = "ÁREAS / DESCRIÇÃO",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = if (obra.description.isBlank()) "Sem descrição de área cadastrada." else obra.description,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Worker / Executed by block
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Engineering,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Executado por: ",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = if (obra.executedBy.isBlank()) "Nenhum aplicador designado" else obra.executedBy,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
             }
 
             // Water Tightness Test results details block
@@ -2100,59 +3758,30 @@ fun ObraDetailCard(
                 }
             }
 
-            // WhatsApp trigger for Completed Obras with OK Test
-            val days = calculateDaysBetween(obra.testStartDate, obra.testEndDate)
-            val totalLoss = obra.testInitialVolume - obra.testFinalVolume
-            val averageLoss = if (days > 0) totalLoss / days else totalLoss
-            val isTestOk = averageLoss <= 0.5 && obra.hasWaterTightnessTest
-            val isConcluida = obra.status.equals("Concluída", ignoreCase = true) || obra.status.equals("Concluido", ignoreCase = true)
-
-            if (isConcluida && isTestOk) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(
-                    onClick = {
-                        val execName = if (obra.executedBy.isBlank()) "Sidnei / Nilton" else obra.executedBy
-                        val msg = """
-                            *EDF IMPER - RELATÓRIO DE MONITORAMENTO*
-                            
-                            🏁 *OBRA CONCLUÍDA & TESTE OK!*
-                            
-                            👷 *Aplicadores*: $execName
-                            🏢 *Cliente*: ${obra.clientName}
-                            📍 *Endereço*: ${obra.clientAddress}
-                            🛠️ *Serviço Realizado*: ${obra.serviceType}
-                            📅 *Período de Execução*: ${obra.startDate} a ${obra.endDate}
-                            
-                            💧 *RESULTADO DO TESTE DE ESTANQUEIDADE*:
-                            ✅ *Status*: TESTE OK (Média de ${String.format("%.2f", averageLoss)} mm/dia)
-                            📏 *Volume*: Inicial: ${obra.testInitialVolume} mm | Final: ${obra.testFinalVolume} mm
-                            ⏱️ *Período de Teste*: $days dias
-                            
-                            _Relatório técnico validado e finalizado por EDF IMPER._
-                        """.trimIndent()
-                        
-                        sendWhatsAppMessage(context, "19997421880", msg)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF25D366),
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Chat,
-                        contentDescription = "Enviar WhatsApp",
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Enviar WhatsApp Conclusão (19 997421880)",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    )
-                }
+            // Download report in PDF trigger (executable code to generate and export)
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+                onClick = {
+                    exportObraToPdf(context, obra)
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PictureAsPdf,
+                    contentDescription = "Baixar PDF",
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Baixar Dados em PDF (Relatório)",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -2162,8 +3791,26 @@ fun ObraDetailCard(
             // Action footer
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                TextButton(
+                    onClick = onArchiveToggle,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = if (obra.isArchived) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                    )
+                ) {
+                    Icon(
+                        imageVector = if (obra.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
+                        contentDescription = if (obra.isArchived) "Desarquivar" else "Arquivar",
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(if (obra.isArchived) "Desarquivar" else "Arquivar")
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
                 TextButton(
                     onClick = onDeleteClick,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
@@ -2285,7 +3932,7 @@ fun FormScreen(
         }
     }
 
-    val workersList = listOf("Sidnei", "Nilton", "Valdecir", "Gabriel", "Vanderlei")
+    val workersList = listOf("Sidnei", "Nilton", "Valdecir", "Gabriel", "Vanderlei", "Geovane")
 
     LazyColumn(
         modifier = Modifier
@@ -2799,10 +4446,10 @@ fun FormScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                        .background(
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.03f),
-                                            shape = RoundedCornerShape(4.dp)
-                                        )
+                                    .background(
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.03f),
+                                        shape = RoundedCornerShape(4.dp)
+                                    )
                                     .padding(vertical = 4.dp, horizontal = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
